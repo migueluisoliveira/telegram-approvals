@@ -5,9 +5,12 @@ import { isButton, type Button } from './states.ts';
 export interface User { id: number; first_name: string }
 export interface Update {
   update_id: number;
-  message?: { message_id: number; from?: User; chat: { id: number }; message_thread_id?: number; text?: string; reply_to_message?: { message_id: number } };
+  message?: { message_id: number; from?: User; chat: { id: number }; message_thread_id?: number; is_topic_message?: boolean; text?: string; reply_to_message?: { message_id: number } };
   callback_query?: { id: string; from: User; data?: string; message?: { message_id: number; chat: { id: number } } };
 }
+
+/** The thread id alone isn't enough: outside topics, Telegram also sets it on ordinary replies. */
+export const topicOf = (u: Update): number | undefined => (u.message?.is_topic_message ? u.message.message_thread_id : undefined);
 
 export interface Command {
   name: string;

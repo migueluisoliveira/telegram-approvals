@@ -100,7 +100,7 @@ export class Store {
   }
 
   /** Items whose card doesn't show the newest log entry yet. */
-  notShown(): Item[] { return this.#db.prepare(`${ITEM} WHERE last > (SELECT shown FROM items i WHERE i.id = id) ORDER BY id`).all() as unknown as Item[]; }
+  notShown(): Item[] { return this.#db.prepare(`${ITEM} WHERE last > shown ORDER BY id`).all() as unknown as Item[]; }
   setShown(id: number, last: number): void { this.#db.prepare('UPDATE items SET shown = ? WHERE id = ?').run(last, id); }
 
   addMessage(m: Message): void { this.#db.prepare('INSERT INTO messages VALUES (?, ?, ?, ?)').run(m.id, m.item, m.version, m.kind); }
