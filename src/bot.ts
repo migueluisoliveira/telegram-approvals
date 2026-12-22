@@ -106,7 +106,7 @@ export class Bot {
     const { telegram, settings, store } = this.#o, tap = u.callback_query;
     try {
       // Always, also without a text: until then the button keeps spinning.
-      if (tap) await telegram('answerCallbackQuery', { callback_query_id: tap.id, text: says?.slice(0, 200), show_alert: alert === true });
+      if (tap) await telegram('answerCallbackQuery', { callback_query_id: tap.id, text: says, show_alert: alert === true });
       else if (says) await telegram('sendMessage', { chat_id: settings.chat, message_thread_id: topicOf(u), text: says.slice(0, 4096) });
       if (ask) {
         const topic = store.item(ask.item)!.topic ?? undefined;

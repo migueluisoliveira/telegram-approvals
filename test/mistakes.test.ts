@@ -61,7 +61,7 @@ describe('2. an approval disappeared because a change was still being written', 
     assert.deepEqual(b.chat.answers, Array(3).fill('#1 is being changed right now. Nothing was changed'));
     w.jobs[0]!.done('Closed on Tuesday');
     await b.bot.idle();
-    assert.deepEqual(b.state(), ['waiting', 2, 'Closed on Tuesday']);
+    assert.deepEqual([...b.state(), b.store.item(1)!.wish], ['waiting', 2, 'Closed on Tuesday', null]);
   });
   for (const [name, end] of [['breaks', (j: any) => j.fail(new Error('the writer is out'))], ['gives nothing back', (j: any) => j.done('  ')], ['writes too much', (j: any) => j.done('x'.repeat(3501))]] as const) {
     test(`a writer that ${name} leaves the old text, says so, and can be asked again`, async () => {

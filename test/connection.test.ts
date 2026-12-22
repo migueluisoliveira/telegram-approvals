@@ -27,14 +27,15 @@ const failure = (work: Promise<unknown>) => work.then(() => assert.fail('it work
 
 test('the whole way over HTTP: a command, a tap, a server that breaks and a "slow down" in between', async t => {
   let polls = 0;
-  const asked: any[] = [], b = bakeryBot();
+  const asked: any[] = [], times: number[] = [], b = bakeryBot();
   b.chat.queue = [b.chat.say('/notice Closed on Monday', RITA), b.chat.tap('approve:1:1', RITA)];
   const base = await overHttp(t, b.chat.call, (method, params) => {
     if (method !== 'getUpdates') return undefined;
     asked.push(params.offset);
+    times.push(performance.now());
     polls++;
     if (polls === 1) return [502, '<html>Bad Gateway</html>'];
-    if (polls === 2) return [429, { ok: false, error_code: 429, description: 'Too Many Requests', parameters: { retry_after: 0.05 } }];
+    if (polls === 2) return [429, { ok: false, error_code: 429, description: 'Too Many Requests', parameters: { retry_after: 0.1 } }];
     if (polls === 5) return [409, { ok: false, error_code: 409, description: 'Conflict: terminated by other getUpdates request' }];
     return undefined;
   });
@@ -46,7 +47,14 @@ test('the whole way over HTTP: a command, a tap, a server that breaks and a "slo
   assert.deepEqual(bot.log, ['getUpdates: no readable answer from Telegram', 'getUpdates: Too Many Requests']);
   // The next question confirms what was handled, and not before.
   assert.deepEqual(asked, [undefined, undefined, undefined, 1003, 1003]);
+  assert.ok(times[2]! - times[1]! >= 95, 'it waits as long as Telegram asked');
   assert.equal(b.chat.calls.filter(c => c === 'setMyCommands').length, 1);
+});
+
+test('a long poll may take longer than other calls', async t => {
+  const base = await server(t, (_, res) => { setTimeout(() => res.end('{"ok":true,"result":[]}'), 150); }), call = connect(TOKEN, { base, timeoutMs: 50 });
+  assert.deepEqual(await call('getUpdates', { timeout: 1 }), []);
+  assert.equal((await failure(call('getMe'))).code, 0);
 });
 
 test('a wrong token stops the program instead of trying for ever', async t => {

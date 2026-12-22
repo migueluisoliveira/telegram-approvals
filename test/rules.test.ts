@@ -7,7 +7,7 @@ import { slotsAfter } from '../src/slots.ts';
 import { BUTTONS, next, STEPS, type State, type Step } from '../src/states.ts';
 import { Store } from '../src/store.ts';
 import { TelegramError } from '../src/telegram.ts';
-import { AT_15, bakeryBot, NEXT_08, RITA, settings, tempFile } from './help.ts';
+import { AT_15, bakeryBot, NEXT_08, RITA, settings, slowWriter, tempFile } from './help.ts';
 
 const STATES: State[] = ['waiting', 'changing', 'scheduled', 'publishing', 'published', 'rejected'];
 
@@ -31,6 +31,8 @@ describe('publishing times', () => {
     assert.deepEqual(first('2027-03-27T10:00Z', 'Europe/Lisbon', ['08:00'], 2), ['2027-03-28T07:00', '2027-03-29T07:00']);
     assert.deepEqual(first('2027-10-30T10:00Z', 'Europe/Lisbon', ['08:00'], 1), ['2027-10-31T08:00']);
     assert.deepEqual(first('2027-01-12T09:00Z', 'Asia/Kolkata', ['08:00'], 1), ['2027-01-13T02:30']);
+    // The first guess is wrong here: at 03:30 UTC New York hasn't changed its clocks yet. At 03:30 local time, it has.
+    assert.deepEqual(first('2027-03-14T05:30Z', 'America/New_York', ['03:30'], 1), ['2027-03-14T07:30']);
     assert.deepEqual(first('2027-01-12T03:00Z', 'America/New_York', ['23:00'], 1), ['2027-01-12T04:00']);
   });
   test('a time the clocks skip is left out that day, and one that comes twice is used once', () => {
@@ -66,6 +68,12 @@ describe('commands', () => {
     assert.equal(b.store.item(1), undefined);
     await b.say(`/notice ${'x'.repeat(3500)}`);
     assert.equal(b.state()[0], 'waiting');
+  });
+  test('an answer that is too long for Telegram is cut, not lost', async () => {
+    const b = bakeryBot();
+    for (let i = 0; i < 60; i++) b.desk.submit('x'.repeat(100), 'Rita');
+    await b.say('/list');
+    assert.equal(b.chat.last.text.length, 4096);
   });
   test('cards go to the topic of the command, answers to where it was typed', async () => {
     const b = bakeryBot();
@@ -165,6 +173,65 @@ describe('cards', () => {
     assert.match(b.card(2).text, /two$/);
     assert.match(b.log[0]!, /topic closed/);
   });
+  test('during a change the same card says so, and no new one is sent', async () => {
+    const w = slowWriter(), b = bakeryBot({ write: w.write });
+    await b.say('/notice Closed on Monday');
+    const { id } = b.card();
+    await b.say('Tuesday', { replyTo: id });
+    assert.deepEqual([b.chat.messages.size, b.card().id], [1, id]);
+    assert.match(b.card().text, /^#1\. A change is being made, asked by Rita\.\n\nClosed on Monday$/);
+  });
+  test('two rounds at the same moment send a card once', async () => {
+    const b = bakeryBot();
+    b.desk.submit('Closed on Monday', 'Rita');
+    await Promise.all([b.bot.tick(), b.bot.tick()]);
+    assert.equal(b.chat.messages.size, 1);
+  });
+  test('an edit that did arrive, but whose answer was lost, is not sent as a new card', async () => {
+    const b = bakeryBot();
+    await b.say('/notice Closed on Monday');
+    b.store.setShown(1, 0);
+    await b.bot.tick();
+    assert.deepEqual([b.chat.messages.size, b.store.notShown()], [1, []]);
+  });
+  test('the connection breaks between the new card and the old one: later the old one is closed, the newest one goes on', async () => {
+    const b = bakeryBot();
+    await b.say('/notice one');
+    const old = b.card().id, set = b.chat.messages.set.bind(b.chat.messages);
+    b.chat.messages.set = (id, m) => { b.chat.down = true; return set(id, m); };
+    await b.say('two', { replyTo: old });
+    await b.bot.idle();
+    const fresh = b.chat.last.id;
+    assert.deepEqual(b.store.cards(1).map(m => m.id), [fresh, old]);
+    b.chat.messages.set = set;
+    b.chat.down = false;
+    await b.bot.tick();
+    assert.deepEqual([b.store.cards(1).map(m => m.id), b.chat.messages.get(old)!.buttons, b.chat.messages.size], [[fresh], [], 2]);
+    const calls = b.chat.calls.length;
+    await b.tap('approve:1:2');
+    assert.deepEqual(b.chat.calls.slice(calls), ['editMessageText', 'answerCallbackQuery']);
+  });
+  test('without a connection, one failed call is enough for a round', async () => {
+    const b = bakeryBot();
+    for (const text of ['one', 'two', 'three']) b.desk.submit(text, 'Rita');
+    b.chat.down = true;
+    await b.bot.tick();
+    assert.equal(b.chat.calls.length, 1);
+  });
+  test('an error that is not from Telegram stops the program', async () => {
+    const b = bakeryBot({ telegram: async () => { throw new TypeError('a bug'); } });
+    b.desk.submit('one', 'Rita');
+    await assert.rejects(b.bot.tick(), /a bug/);
+    await assert.rejects(bakeryBot({ telegram: async () => { throw new TypeError('a bug'); } }).bot.handle(b.chat.say('/hours', RITA)), /a bug/);
+  });
+  test('after an undo, the card names the last person who approved', async () => {
+    const b = bakeryBot({ settings: { ...settings(), users: [7, 9] } });
+    await b.say('/notice Closed on Monday');
+    await b.tap('approve:1:1');
+    await b.tap('undo:1:1');
+    await b.send(b.chat.tap('approve:1:1', { id: 9, first_name: 'Joana' }));
+    assert.match(b.card().text, /Approved by Joana/);
+  });
   test('without news, nothing is sent', async () => {
     const b = bakeryBot();
     await b.say('/notice Closed on Monday');
@@ -206,4 +273,5 @@ test('the file is never created or replaced by accident', t => {
   assert.throws(() => Store.create(db), /already exists/);
   writeFileSync(`${db}2`, '');
   assert.throws(() => Store.open(`${db}2`), /isn't a file of this program/);
+  assert.throws(() => Store.create(`${db}2`), /already exists/);
 });

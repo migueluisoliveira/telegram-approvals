@@ -6,10 +6,10 @@ const cut = (s: string, max: number): string => (s.length > max ? `${s.slice(0, 
 
 /** What the chat should show for an item right now: the exact text, and what was decided about it. */
 export function card(item: Item, history: LogEntry[], timeZone: string): { text: string; reply_markup: object } {
-  const last = history.at(-1)!, who = (step: string) => cut(history.findLast(e => e.step === step)?.by ?? '?', 64);
+  const last = history.at(-1)!, who = (step: string) => history.findLast(e => e.step === step)?.by ?? '?';
   const when = item.slot === null ? '' : show(item.slot, timeZone), note = last.note ? ` ${cut(last.note, 150)}.` : '';
   const line = {
-    waiting: last.step === 'failed' ? `Still the old text, the change didn't work:${note}` : last.step === 'notOut' ? `It didn't go out, says ${cut(last.by, 64)}.` : 'Waiting for a decision.',
+    waiting: last.step === 'failed' ? `Still the old text, the change didn't work:${note}` : last.step === 'notOut' ? `It didn't go out, says ${last.by}.` : 'Waiting for a decision.',
     changing: `A change is being made, asked by ${who('change')}.`,
     scheduled: `Approved by ${who('approve')}. Goes out ${when}.`,
     publishing: `Approved by ${who('approve')}. It should be out, but that isn't sure.${note} Look first, then tap.`,
