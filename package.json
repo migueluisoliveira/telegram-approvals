@@ -1,0 +1,22 @@
+{
+  "name": "telegram-approvals",
+  "version": "0.1.0",
+  "description": "Approve things from a Telegram group. An approval is for the exact text on the card, and it counts once. Plain code, no model.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "bin": {
+    "telegram-approvals": "src/cli.ts"
+  },
+  "scripts": {
+    "test": "node --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc",
+    "check": "npm run typecheck && npm test"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
+  }
+}
