@@ -1,0 +1,7 @@
+{
+  "chat": -100,
+  "users": [7],
+  "topics": { "notices": 12 },
+  "timeZone": "Europe/Lisbon",
+  "slots": ["08:00", "15:00"]
+}
